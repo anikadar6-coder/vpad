@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBox
     QLabel, QPushButton, QStackedWidget, QTableWidget, QTableWidgetItem, QHeaderView,
     QAbstractItemView, QLineEdit)
 
-RELAY = "wss://SENIN-RELAY.onrender.com"
+RELAY = "wss://vpad.onrender.com"
 PAGE = "https://KULLANICI.github.io/vpad/app/"
 WEB_DIR = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).parent)) / "web"
 HTTP_PORT = 8080
