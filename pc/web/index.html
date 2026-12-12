@@ -1,4 +1,4 @@
-<!doctype html>
+ <!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8">
@@ -107,3 +107,239 @@ body.in-pad #pad{display:grid}
     <button class="pill" data-b="START">Start</button>
     <button class="pill ghost" id="modeBtn">Direksiyon</button>
     <button class="pill ghost" id="setBtn">Ayarlar</button>
+    <button class="pill ghost" id="discBtn">Çıkış</button>
+  </div>
+
+  <div class="col">
+    <div class="shoulders">
+      <div class="trig" id="RT"><div class="fill"></div><span>RT</span></div>
+      <button class="sh" data-b="RB">RB</button>
+    </div>
+    <div class="row">
+      <div class="stick" id="sR"><div class="knob"></div></div>
+      <div class="abxy">
+        <button class="face y" data-b="Y">Y</button>
+        <button class="face x" data-b="X">X</button>
+        <button class="face b" data-b="B">B</button>
+        <button class="face a" data-b="A">A</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="sheet" id="sheet">
+  <label><span>Titreşim</span><input type="checkbox" id="hap" checked></label>
+  <label><span>Direksiyon yönünü ters çevir</span><input type="checkbox" id="inv"></label>
+  <label><span>Direksiyon hassasiyeti <b id="lockv">45</b>°</span><input type="range" id="lock" min="20" max="90" value="45"></label>
+  <button class="btn ghost" id="setClose">Kapat</button>
+</div>
+
+<div id="rotate">Oynamak için telefonu yatay çevir</div>
+<div id="toast"></div>
+
+<script>
+const RELAY = 'wss://vpad.onrender.com';
+const LAN_PORT = 8765;
+
+const $ = s => document.querySelector(s);
+const held = new Set();
+const axes = { L: [0, 0], R: [0, 0] };
+const cfg = { lock: 45, haptic: true, invert: false, racing: false };
+let ws = null, manual = false, retryTimer = null, lanMode = false;
+let tiltHandler = null, tiltBase = null;
+
+const send = o => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
+const vibrate = ms => { if (cfg.haptic && navigator.vibrate) navigator.vibrate(ms); };
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2400);
+}
+function status(kind, text) { $('#dot').className = 'dot ' + kind; $('#stxt').textContent = text; }
+
+/* ---------- Bağlantı ---------- */
+function open(url, hello, lan) {
+  manual = false; lanMode = lan; clearTimeout(retryTimer);
+  if (ws) { ws.onclose = null; ws.close(); }
+  status('', 'Bağlanıyor…');
+  ws = new WebSocket(url);
+  ws.onopen = () => {
+    ws.send(JSON.stringify(hello));
+    if (lan) enterPad('PC bağlı (Wi-Fi)');
+  };
+  ws.onmessage = e => {
+    if (lanMode) return;
+    const m = JSON.parse(e.data);
+    if (m.type !== 'status') return;
+    if (m.pc) enterPad('PC bağlı (internet)');
+    else status('bad', 'PC çevrimdışı, bekleniyor…');
+  };
+  ws.onclose = e => {
+    if (manual) return;
+    if (e.code === 4001 || e.code === 4000) { toast('Oda/anahtar ya da token yanlış'); leave(); return; }
+    if (e.code === 4003) { toast('PC başka bir telefona bağlı'); leave(); return; }
+    status('bad', 'Koptu, yeniden deneniyor…');
+    retryTimer = setTimeout(() => open(url, hello, lan), 2000);
+  };
+}
+function enterPad(text) {
+  document.body.classList.add('in-pad');
+  status('ok', text);
+  vibrate(30);
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+}
+function connectRelay(room, secret) {
+  if (!room || !secret) { toast('Oda kodu ve anahtar gerekli'); return; }
+  open(RELAY, { role: 'phone', room, secret }, false);
+}
+function connectLan(host, token) {
+  if (!token) { toast('Token gerekli'); return; }
+  open(`ws://${host || location.hostname}:${LAN_PORT}`, { token }, true);
+}
+function leave() {
+  manual = true; clearTimeout(retryTimer);
+  held.clear(); axes.L = [0, 0]; axes.R = [0, 0];
+  stopTilt();
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  document.body.classList.remove('in-pad');
+  status('', 'Bağlı değil');
+}
+
+/* ---------- Düğmeler ---------- */
+function press(name, down) {
+  if (down) { if (held.has(name)) return; held.add(name); }
+  else { if (!held.has(name)) return; held.delete(name); }
+  send({ type: 'button', name, down });
+}
+function bindBtn(el, name) {
+  const up = () => { el.classList.remove('on'); press(name, false); };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    el.classList.add('on'); press(name, true); vibrate(12);
+  });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+}
+document.querySelectorAll('[data-b]').forEach(el => bindBtn(el, el.dataset.b));
+
+/* ---------- Analog çubuklar ---------- */
+function setAxis(side, x, y) {
+  x = Math.abs(x) < 0.06 ? 0 : x;
+  y = Math.abs(y) < 0.06 ? 0 : y;
+  const a = axes[side];
+  if (a[0] === x && a[1] === y) return;
+  axes[side] = [x, y];
+  send({ type: 'stick', side, x, y });
+}
+function bindStick(el, side) {
+  const knob = el.querySelector('.knob');
+  let id = null;
+  const set = (x, y) => {
+    setAxis(side, x, y);
+    knob.style.transform = `translate(${x * el.clientWidth * 0.3}px, ${-y * el.clientHeight * 0.3}px)`;
+  };
+  const move = e => {
+    const r = el.getBoundingClientRect();
+    const R = r.width / 2;
+    let dx = (e.clientX - (r.left + R)) / R;
+    let dy = -(e.clientY - (r.top + r.height / 2)) / R;
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    set(dx, dy);
+  };
+  el.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    id = e.pointerId; el.setPointerCapture(id); move(e);
+  });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  const up = e => { if (e.pointerId !== id) return; id = null; set(0, 0); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+function bindTrigger(el, side) {
+  const fill = el.querySelector('.fill');
+  let id = null, last = 0;
+  const set = e => {
+    const r = el.getBoundingClientRect();
+    let v = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+    fill.style.height = (v * 100) + '%';
+    if (Math.abs(v - last) > 0.01) { last = v; send({ type: 'trigger', side, v }); }
+  };
+  el.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    id = e.pointerId; el.setPointerCapture(id); set(e); vibrate(8);
+  });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  const up = e => {
+    if (e.pointerId !== id) return;
+    id = null; last = 0; fill.style.height = '0%';
+    send({ type: 'trigger', side, v: 0 });
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+bindStick($('#sL'), 'L');
+bindStick($('#sR'), 'R');
+bindTrigger($('#LT'), 'L');
+bindTrigger($('#RT'), 'R');
+
+/* ---------- Direksiyon (eğim) modu ---------- */
+function startTilt() {
+  const go = () => {
+    tiltBase = null;
+    tiltHandler = onTilt;
+    window.addEventListener('deviceorientation', tiltHandler);
+  };
+  const DOE = window.DeviceOrientationEvent;
+  if (DOE && typeof DOE.requestPermission === 'function') {
+    DOE.requestPermission()
+      .then(r => r === 'granted' ? go() : toast('Hareket izni verilmedi'))
+      .catch(() => toast('Sensör açılamadı'));
+  } else if (DOE) go();
+  else toast('Bu cihazda sensör yok');
+}
+function stopTilt() {
+  if (tiltHandler) { window.removeEventListener('deviceorientation', tiltHandler); tiltHandler = null; }
+}
+function onTilt(e) {
+  const angle = (screen.orientation && screen.orientation.angle) || 0;
+  const raw = Math.abs(angle) === 90 ? e.beta : e.gamma;
+  if (raw == null) return;
+  if (tiltBase === null) tiltBase = raw;
+  let x = Math.max(-1, Math.min(1, (raw - tiltBase) / cfg.lock));
+  if (cfg.invert) x = -x;
+  setAxis('L', x, 0);
+}
+$('#modeBtn').onclick = () => {
+  cfg.racing = !cfg.racing;
+  $('#modeBtn').classList.toggle('on', cfg.racing);
+  $('#sL').classList.toggle('hidden', cfg.racing);
+  if (cfg.racing) startTilt();
+  else { stopTilt(); setAxis('L', 0, 0); }
+};
+
+/* ---------- Ayarlar ---------- */
+$('#setBtn').onclick = () => $('#sheet').classList.add('on');
+$('#setClose').onclick = () => $('#sheet').classList.remove('on');
+$('#hap').onchange = e => cfg.haptic = e.target.checked;
+$('#inv').onchange = e => cfg.invert = e.target.checked;
+$('#lock').oninput = e => { cfg.lock = +e.target.value; $('#lockv').textContent = e.target.value; };
+$('#discBtn').onclick = leave;
+
+/* ---------- Giriş ekranı ---------- */
+$('#relayBtn').onclick = () => connectRelay($('#room').value.trim(), $('#secret').value.trim());
+$('#lanBtn').onclick = () => connectLan($('#host').value.trim(), $('#token').value.trim());
+
+/* ---------- QR ile açılış (adres parametrelerinden) ---------- */
+const q = new URLSearchParams(location.search);
+history.replaceState(null, '', location.pathname);
+if (q.get('m') === 'relay' && q.get('r') && q.get('t')) {
+  connectRelay(q.get('r'), q.get('t'));
+} else if (q.get('m') === 'lan' && q.get('t')) {
+  connectLan(location.hostname, q.get('t'));
+} else if (location.hostname && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+  $('#host').value = location.hostname;
+}
+</script>
+</body>
+</html>
