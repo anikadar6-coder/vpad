@@ -59,4 +59,20 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release
-          cp build/app/outputs/flutter
+          cp build/app/outputs/flutter-apk/app-release.apk Vpad.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: phone/Vpad.apk
+
+  release:
+    needs: [windows, mac, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: files/*
