@@ -44,4 +44,4 @@ async def handler(ws):
         other_role = "pc"
 
     if r["secret"] != secret:
-        await ws.close(4001, "yanlis
+        await ws.close(4001, "yanlis kod")
