@@ -1,0 +1,62 @@
+name: Build & Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyinstaller PySide6 vgamepad websockets "qrcode[pil]"
+      - shell: bash
+        run: |
+          pyinstaller --onefile --windowed --name Vpad \
+            --add-data "pc/web;web" pc/gamepad_app.py
+          mv dist/Vpad.exe Vpad-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Vpad-Windows.exe
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyinstaller pynput websockets "qrcode[pil]"
+      - run: |
+          pyinstaller --windowed --name Vpad pc/pc_mac.py
+          hdiutil create -volname Vpad -srcfolder dist/Vpad.app -ov -format UDZO Vpad-macOS.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: Vpad-macOS.dmg
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Android klasörünü oluştur
+        run: flutter create --platforms=android --project-name vpad --org com.vpad phone
+      - name: İnternet ve kamera izinlerini ekle
+        run: |
+          sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.CAMERA"/>#' phone/android/app/src/main/AndroidManifest.xml
+      - working-directory: phone
+        run: |
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter
