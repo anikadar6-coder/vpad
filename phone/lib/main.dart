@@ -306,4 +306,148 @@ class PadScreen extends StatelessWidget {
                     Expanded(
                       child: ListenableBuilder(
                         listenable: link,
-                        builder:
+                        builder: (_, __) =>
+                            Text(link.text, style: const TextStyle(color: muted)),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: link.disconnect,
+                      child: const Text('Kes'),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: Row(
+                    children: [
+                      // Sol taraf: LB, yön tuşları, sol joystick
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Align(
+                              alignment: Alignment.centerLeft,
+                              child: PadButton('LB', 'LB'),
+                            ),
+                            const Spacer(),
+                            Row(
+                              children: [
+                                Column(children: [
+                                  const PadButton('▲', 'UP'),
+                                  Row(children: [
+                                    const PadButton('◀', 'LEFT'),
+                                    const SizedBox(width: 64),
+                                    const PadButton('▶', 'RIGHT'),
+                                  ]),
+                                  const PadButton('▼', 'DOWN'),
+                                ]),
+                                const Spacer(),
+                                const Stick(),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Sağ taraf: RB, Y/X/B/A
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Align(
+                              alignment: Alignment.centerRight,
+                              child: PadButton('RB', 'RB'),
+                            ),
+                            const Spacer(),
+                            Column(children: [
+                              const PadButton('Y', 'Y'),
+                              Row(mainAxisSize: MainAxisSize.min, children: const [
+                                PadButton('X', 'X'),
+                                SizedBox(width: 64),
+                                PadButton('B', 'B'),
+                              ]),
+                              const PadButton('A', 'A'),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class PadButton extends StatelessWidget {
+  final String label, name;
+  const PadButton(this.label, this.name, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) {
+          HapticFeedback.selectionClick();
+          link.send({'type': 'button', 'name': name, 'down': true});
+        },
+        onPointerUp: (_) => link.send({'type': 'button', 'name': name, 'down': false}),
+        onPointerCancel: (_) => link.send({'type': 'button', 'name': name, 'down': false}),
+        child: Container(
+          width: 60,
+          height: 60,
+          margin: const EdgeInsets.all(3),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: card,
+            border: Border.all(color: line),
+          ),
+          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      );
+}
+
+class Stick extends StatelessWidget {
+  const Stick({super.key});
+  static const size = 130.0;
+
+  void _move(Offset p) {
+    const r = size / 2;
+    var x = (p.dx - r) / r;
+    var y = -(p.dy - r) / r;
+    final m = math.sqrt(x * x + y * y);
+    if (m > 1) {
+      x /= m;
+      y /= m;
+    }
+    link.send({'type': 'stick', 'side': 'L', 'x': x, 'y': y});
+  }
+
+  void _release() => link.send({'type': 'stick', 'side': 'L', 'x': 0.0, 'y': 0.0});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onPanStart: (d) => _move(d.localPosition),
+        onPanUpdate: (d) => _move(d.localPosition),
+        onPanEnd: (_) => _release(),
+        onPanCancel: _release,
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF121219),
+            border: Border.all(color: line),
+          ),
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: Alignment(-0.3, -0.4),
+                colors: [Colors.white, Color(0xFFB8B8C8)],
+              ),
+            ),
+          ),
+        ),
+      );
+}
