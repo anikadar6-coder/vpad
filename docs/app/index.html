@@ -138,7 +138,7 @@ body.in-pad #pad{display:grid}
 <div id="toast"></div>
 
 <script>
-const RELAY = 'wss://SENIN-RELAY.onrender.com';
+const RELAY = 'wss://vpad.onrender.com';
 const LAN_PORT = 8765;
 
 const $ = s => document.querySelector(s);
@@ -147,7 +147,6 @@ const axes = { L: [0, 0], R: [0, 0] };
 const cfg = { lock: 45, haptic: true, invert: false, racing: false };
 let ws = null, manual = false, retryTimer = null, lanMode = false;
 let tiltHandler = null, tiltBase = null;
-let conn = null;
 
 const send = o => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
 const vibrate = ms => { if (cfg.haptic && navigator.vibrate) navigator.vibrate(ms); };
