@@ -45,3 +45,36 @@ async def handler(ws):
 
     if r["secret"] != secret:
         await ws.close(4001, "yanlis kod")
+        return
+
+    if r[role]:
+        await r[role].close(4003, "yeni baglanti")
+    if role == "phone":
+        await reset_pc(r)
+    r[role] = ws
+    await notify(r)
+
+    try:
+        async for raw in ws:
+            peer = r[other_role]
+            if peer:
+                try:
+                    await peer.send(raw)
+                except websockets.ConnectionClosed:
+                    pass
+    except websockets.ConnectionClosed:
+        pass
+    finally:
+        if r[role] is ws:
+            r[role] = None
+            if role == "phone":
+                await reset_pc(r)
+            await notify(r)
+
+async def main():
+    async with websockets.serve(handler, "0.0.0.0", PORT, max_size=2**16):
+        print(f"Relay {PORT} portunda çalışıyor")
+        await asyncio.Future()
+
+if __name__ == "__main__":
+    asyncio.run(main())
