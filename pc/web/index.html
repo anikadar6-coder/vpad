@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vpad">
+<meta name="theme-color" content="#0a0a0f">
+<title>Vpad</title>
+<style>
+:root{--bg:#0a0a0f;--card:#14141c;--line:#262634;--acc:#ff3d5a;--acc2:#c2185b;--tx:#f5f5fa;--mut:#8a8aa0;--ok:#2ecc71;--bad:#ff5252}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;touch-action:none;user-select:none;-webkit-user-select:none}
+html,body{height:100%;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;background:radial-gradient(1200px 600px at 50% -10%,#1f1433 0%,var(--bg) 60%)}
+button,input{font-family:inherit}
+h1{font-size:24px;font-weight:800}
+.sub{color:var(--mut);font-size:13px;margin:6px 0 18px;line-height:1.5}
+#connect{position:fixed;inset:0;overflow:auto;padding:28px 18px;display:block}
+.cards{display:grid;gap:12px;max-width:520px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{font-size:15px;margin-bottom:6px}
+.card p{color:var(--mut);font-size:13px;line-height:1.5}
+input[type=text],input[type=password]{width:100%;margin-top:8px;background:#0e0e15;border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:12px;font-size:15px;outline:none;user-select:text;-webkit-user-select:text}
+.btn{margin-top:10px;width:100%;border:0;border-radius:14px;padding:13px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.btn.ghost{background:#1d1d29;border:1px solid var(--line)}
+#pad{position:fixed;inset:0;display:none;grid-template-columns:1fr auto 1fr;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 16px)}
+body.in-pad #connect{display:none}
+body.in-pad #pad{display:grid}
+.col{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0}
+.shoulders{display:flex;justify-content:space-between;align-items:flex-start}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sh{width:96px;height:42px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--tx);font-weight:700;font-size:14px}
+.trig{width:84px;height:120px;border-radius:22px;background:var(--card);border:1px solid var(--line);position:relative;overflow:hidden}
+.trig .fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--acc),#ff8fa0)}
+.trig span{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--mut);pointer-events:none}
+.dpad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:3px}
+.dp{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:12px;font-size:15px}
+.dp.u{grid-column:2;grid-row:1}.dp.l{grid-column:1;grid-row:2}.dp.r{grid-column:3;grid-row:2}.dp.d{grid-column:2;grid-row:3}
+.stick{width:124px;height:124px;border-radius:50%;position:relative;border:1px solid var(--line);background:radial-gradient(circle at 50% 50%,#1b1b26 0 60%,#121219 61%)}
+.knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b8b8c8 60%,#7b7b90);box-shadow:0 6px 16px rgba(0,0,0,.5);pointer-events:none}
+.abxy{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:3px}
+.face{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-weight:800;font-size:16px;color:var(--tx)}
+.face.y{grid-column:2;grid-row:1;color:#ffd166}.face.x{grid-column:1;grid-row:2;color:#6ea8ff}
+.face.b{grid-column:3;grid-row:2;color:#ff6b7f}.face.a{grid-column:2;grid-row:3;color:#6ee7a1}
+.center{align-items:center;justify-content:center}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+.pill{width:80px;height:32px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:12px;font-weight:700}
+.pill.ghost{background:#1d1d29;color:var(--mut)}
+.guide{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:radial-gradient(circle at 35% 30%,#2a2a3a,#0f0f16);color:var(--acc);font-size:18px}
+.on{background:var(--acc)!important;box-shadow:0 0 18px rgba(255,61,90,.45)}
+.hidden{visibility:hidden}
+#rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--mut);font-size:15px;text-align:center;padding:24px;z-index:9}
+@media (orientation:portrait){body.in-pad #rotate{display:flex}}
+.sheet{position:fixed;left:12px;right:12px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:none;z-index:5}
+.sheet.on{display:block}
+.sheet label{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:8px 0;gap:12px}
+.sheet input[type=range]{width:55%;accent-color:var(--acc)}
+#toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13px;display:none;z-index:10;white-space:nowrap}
+#toast.on{display:block}
+</style>
+</head>
+<body>
+
+<section id="connect">
+  <h1>Vpad</h1>
+  <p class="sub">Bilgisayarındaki Vpad ekranındaki QR'ı okut ya da bilgileri gir.</p>
+  <div class="cards">
+    <div class="card">
+      <h2>İnternet (QR veya oda kodu)</h2>
+      <p>Telefon nerede olursa olsun bağlanır.</p>
+      <input id="room" type="text" placeholder="Oda kodu" autocapitalize="off" autocomplete="off">
+      <input id="secret" type="password" placeholder="Anahtar" autocapitalize="off" autocomplete="off">
+      <button class="btn" id="relayBtn">İnternet ile bağlan</button>
+    </div>
+    <div class="card">
+      <h2>Wi-Fi (aynı ağda)</h2>
+      <p>Bu seçenek yalnızca PC'nin verdiği http:// adresinden açılan sayfada çalışır.</p>
+      <input id="host" type="text" placeholder="PC IP (örn. 192.168.1.20)" autocapitalize="off" autocomplete="off">
+      <input id="token" type="password" placeholder="Token" autocapitalize="off" autocomplete="off">
+      <button class="btn ghost" id="lanBtn">Wi-Fi ile bağlan</button>
+    </div>
+  </div>
+</section>
+
+<main id="pad">
+  <div class="col">
+    <div class="shoulders">
+      <button class="sh" data-b="LB">LB</button>
+      <div class="trig" id="LT"><div class="fill"></div><span>LT</span></div>
+    </div>
+    <div class="row">
+      <div class="dpad">
+        <button class="dp u" data-b="UP">▲</button>
+        <button class="dp l" data-b="LEFT">◀</button>
+        <button class="dp r" data-b="RIGHT">▶</button>
+        <button class="dp d" data-b="DOWN">▼</button>
+      </div>
+      <div class="stick" id="sL"><div class="knob"></div></div>
+    </div>
+  </div>
+
+  <div class="col center">
+    <div class="bar"><span class="dot" id="dot"></span><span id="stxt">Bağlı değil</span></div>
+    <button class="pill" data-b="BACK">Back</button>
+    <button class="guide" data-b="GUIDE" aria-label="Guide">◉</button>
+    <button class="pill" data-b="START">Start</button>
+    <button class="pill ghost" id="modeBtn">Direksiyon</button>
+    <button class="pill ghost" id="setBtn">Ayarlar</button>
