@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-const relayUrl = 'wss://SENIN-RELAY.onrender.com';
+const relayUrl = 'wss://vpad.onrender.com';
 const beaconPort = 8766;
 
 /// Yerel ağda bulunan bir PC
