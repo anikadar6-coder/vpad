@@ -9,10 +9,10 @@ from PySide6.QtCore import Qt, QObject, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QStackedWidget, QTableWidget, QTableWidgetItem, QHeaderView,
-    QAbstractItemView, QLineEdit)
+    QAbstractItemView, QLineEdit, QMessageBox)
 
 RELAY = "wss://vpad.onrender.com"
-PAGE = "https://KULLANICI.github.io/vpad/app/"
+PAGE = "https://anikadar6-coder.github.io/vpad/app/"
 WEB_DIR = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).parent)) / "web"
 HTTP_PORT = 8080
 LAN_WS_PORT = 8765
@@ -372,3 +372,164 @@ class Main(QMainWindow):
         btn = QPushButton("Kopyala")
         btn.setObjectName("ghost")
         def copy():
+            QApplication.clipboard().setText(text)
+            self.status.setText("Adres panoya kopyalandı")
+        btn.clicked.connect(copy)
+        h.addWidget(field, 1)
+        h.addWidget(btn)
+        return w
+
+    def page_internet(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setSpacing(10)
+        qr = QLabel()
+        qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        qr.setPixmap(qr_pixmap(self.b.relay_url))
+        l.addWidget(qr, 0, Qt.AlignmentFlag.AlignCenter)
+        l.addWidget(caption("Telefonun kamerasıyla okut. Telefon nerede olursa olsun bağlanır, aynı ağda olmak gerekmez."))
+        l.addWidget(self.copy_row(self.b.relay_url))
+        l.addStretch()
+        return w
+
+    def page_wifi(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setSpacing(10)
+        qr = QLabel()
+        qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        qr.setPixmap(qr_pixmap(self.b.lan_url))
+        l.addWidget(qr, 0, Qt.AlignmentFlag.AlignCenter)
+        l.addWidget(caption(f"Telefon ve PC aynı Wi-Fi'de olmalı. PC adresi: {self.b.ip}. Veri internete çıkmaz, gecikme en düşük bu modda."))
+        l.addWidget(self.copy_row(self.b.lan_url))
+        l.addStretch()
+        return w
+
+    def page_cable(self):
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setSpacing(10)
+        l.addWidget(caption(
+            "1) Telefonu USB ile tak.\n"
+            "2) Telefonda Geliştirici seçenekleri → USB hata ayıklama açık olsun.\n"
+            "3) Aşağıdaki düğmeye bas, sonra telefonda adresi aç."))
+        btn = QPushButton("Kablo modunu hazırla")
+        btn.setObjectName("btn")
+        self.cable_msg = caption("")
+        def prepare():
+            self.cable_msg.setText(self.b.adb_reverse())
+        btn.clicked.connect(prepare)
+        l.addWidget(btn)
+        l.addWidget(self.cable_msg)
+        l.addWidget(caption("Telefonun tarayıcısında açılacak adres:"))
+        l.addWidget(self.copy_row(self.b.local_url))
+        l.addStretch()
+        return w
+
+    def build_connected_card(self):
+        c = Card("BAĞLI CİHAZLAR")
+        self.relay_lbl = caption("")
+        c.lay.addWidget(self.relay_lbl)
+        self.conn_table = make_table(["Cihaz", "Bağlantı", "Durum / IP", "Saat"])
+        c.lay.addWidget(self.conn_table, 1)
+        return c
+
+    def build_lan_card(self):
+        c = Card("YEREL AĞDAKİ CİHAZLAR")
+        top = QHBoxLayout()
+        top.addWidget(caption(f"Ağ: {self.b.ip}/24"), 1)
+        self.scan_btn = QPushButton("Ağı tara")
+        self.scan_btn.setObjectName("ghost")
+        self.scan_btn.clicked.connect(self.do_scan)
+        top.addWidget(self.scan_btn)
+        c.lay.addLayout(top)
+        self.lan_table = make_table(["IP", "MAC", "Ad", "Not"])
+        c.lay.addWidget(self.lan_table, 1)
+        return c
+
+    def do_scan(self):
+        self.scan_btn.setEnabled(False)
+        self.scan_btn.setText("Taranıyor…")
+        self.b.scan()
+
+    def on_scanned(self, rows):
+        self.scan_rows = rows
+        self.scan_btn.setEnabled(True)
+        self.scan_btn.setText("Ağı tara")
+        self.refresh_lan()
+
+    def refresh_lan(self):
+        phone_ips = {c["ip"] for c in self.b.lan_clients.values()}
+        rows = [(self.b.ip, "—", socket.gethostname(), "Bu PC")]
+        for ip, mac, name in self.scan_rows:
+            note = "Telefon (bağlı)" if ip in phone_ips else ""
+            rows.append((ip, mac, name or "—", note))
+        fill_table(self.lan_table, rows)
+
+    def refresh(self):
+        phone_lan = list(self.b.lan_clients.values())
+        connected = self.b.phone_relay or bool(phone_lan)
+        if connected:
+            text = "● Telefon bağlı"
+        elif self.b.relay_up:
+            text = "PC hazır · telefon bekleniyor"
+        else:
+            text = "Relay'e bağlanılıyor…"
+        self.pill.setText(text)
+        self.pill.setProperty("ok", connected)
+        self.pill.style().unpolish(self.pill)
+        self.pill.style().polish(self.pill)
+
+        relay_state = "bağlı" if self.b.relay_up else "ulaşılamıyor"
+        self.relay_lbl.setText(f"İnternet relay: {relay_state}   ·   Oda: {self.b.room}")
+
+        rows = []
+        if self.b.phone_relay:
+            rows.append(("Telefon", "İnternet (relay)", "Bağlı", self.b.relay_since))
+        for c in phone_lan:
+            rows.append(("Telefon", c["kind"], c["ip"], c["since"]))
+        if not rows:
+            rows.append(("—", "—", "Henüz bağlı cihaz yok", "—"))
+        fill_table(self.conn_table, rows)
+        self.refresh_lan()
+
+
+STYLE = """
+QWidget#root { background: #0a0a0f; }
+QWidget { color: #f5f5fa; font-family: 'Segoe UI', 'SF Pro Text', system-ui; font-size: 13px; }
+QFrame#card { background: #14141c; border: 1px solid #262634; border-radius: 18px; }
+QLabel#title { color: #8a8aa0; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+QLabel#h1 { font-size: 22px; font-weight: 800; }
+QLabel#muted { color: #8a8aa0; }
+QLabel#pill { border-radius: 12px; padding: 7px 14px; background: #1d1d29; color: #8a8aa0; font-weight: 700; }
+QLabel#pill[ok="true"] { background: #123d26; color: #2ecc71; }
+QPushButton#seg { background: #1d1d29; border: 1px solid #262634; border-radius: 12px; padding: 9px; color: #8a8aa0; font-weight: 700; }
+QPushButton#seg:checked { background: #ff3d5a; border-color: #ff3d5a; color: #ffffff; }
+QPushButton#btn { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #ff3d5a, stop:1 #c2185b);
+                  color: #ffffff; border: 0; border-radius: 12px; padding: 11px 16px; font-weight: 700; }
+QPushButton#btn:disabled { background: #2a2a38; color: #8a8aa0; }
+QPushButton#ghost { background: #1d1d29; border: 1px solid #262634; border-radius: 12px; padding: 9px 14px; }
+QPushButton#ghost:disabled { color: #8a8aa0; }
+QTableWidget { background: #0e0e15; border: 1px solid #262634; border-radius: 12px; }
+QHeaderView::section { background: #14141c; color: #8a8aa0; border: 0; padding: 6px; font-weight: 700; }
+QLineEdit { background: #0e0e15; border: 1px solid #262634; border-radius: 10px; padding: 8px; color: #f5f5fa; }
+"""
+
+def main():
+    app = QApplication(sys.argv)
+    app.setStyleSheet(STYLE)
+    try:
+        bridge = Bridge()
+    except Exception as e:
+        QMessageBox.critical(
+            None, "Vpad",
+            "Sanal kontrolcü oluşturulamadı. ViGEmBus sürücüsünün kurulu olduğundan "
+            "ve bilgisayarı yeniden başlattığından emin ol.\n\n" + str(e))
+        sys.exit(1)
+    bridge.start()
+    win = Main(bridge)
+    win.show()
+    sys.exit(app.exec())
+
+if __name__ == "__main__":
+    main()
